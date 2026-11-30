@@ -96,6 +96,13 @@ service firebase.storage {
       allow write: if false;
     }
 
+    match /chat_attachments/{chatId}/{allPaths=**} {
+      allow read: if inChat(chatId);
+      allow create: if inChat(chatId) &&
+                       ((isImage() && underImageLimit()) ||
+                        (isVideo() && underVideoLimit()));
+    }
+
     // Chat documents and voice notes belong to the two people in the chat, and only while
     // they share a tour. The chat document must name that tour, so chats from before the
     // tour rule (which the closing scripts remove) have no files open to anyone.
