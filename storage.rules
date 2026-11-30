@@ -88,12 +88,12 @@ service firebase.storage {
       allow delete: if isAuth() && isOwner(userId);
     }
 
-    // ── Chat media, docs & voice (VPS fallback & legacy) ─────────────────────
-    // Chat media is uploaded to the VPS media server, not Firebase Storage, so no
-    // client may write here. Files already stored here stay readable.
-    match /chat_media/{allPaths=**} {
-      allow read: if isAuth();
-      allow write: if false;
+    // ── Chat media, docs & voice ───────────────────────────────────────────────
+    match /chat_media/{chatId}/{allPaths=**} {
+      allow read: if inChat(chatId);
+      allow create: if inChat(chatId) &&
+                       ((isImage() && underImageLimit()) ||
+                        (isVideo() && underVideoLimit()));
     }
 
     // Chat documents and voice notes belong to the two people in the chat, and only while
