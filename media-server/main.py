@@ -205,9 +205,10 @@ async def lifespan(app: FastAPI):
 
     # Start the watcher and the family-date reminders if Firebase credentials exist
     if FIREBASE_CREDENTIALS or os.path.exists("/run/secrets/firebase-admin.json"):
-        notification_watcher.start()
+        if os.getenv("DISABLE_NOTIF_WATCHER") != "1":
+            notification_watcher.start()
+            story_cleanup_scheduler.start()
         family_date_scheduler.start()
-        story_cleanup_scheduler.start()
         ack_reminder_scheduler.start()
         session_reminder_scheduler.start()
         problem_set_reminder_scheduler.start()

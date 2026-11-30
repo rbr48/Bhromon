@@ -1,77 +1,93 @@
 import 'package:bhromon/features/tour_group/data/notice_ping_client.dart';
-import 'package:dio/dio.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// The admin's reminder to a notice's waiting members. The media server answers
-// POST /notify/notice/ping (media-server/main.py, ping_notice); here a Dio
-// interceptor answers in its place, so nothing leaves the test.
+class _FakeCallableResult<T> extends Fake implements HttpsCallableResult<T> {
+  _FakeCallableResult(this._data);
 
-/// A client whose server answers [statusCode] with [data], recording each request.
-NoticePingClient _client(
-  int statusCode,
-  Object? data,
-  List<RequestOptions> sent, {
-  String? token = 'tok',
-}) {
-  final dio = Dio();
-  dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
-    sent.add(options);
-    handler.resolve(Response<Object?>(
-      requestOptions: options,
-      statusCode: statusCode,
-      data: data,
-    ));
-  }));
-  return NoticePingClient(dio: dio, idToken: () async => token);
+  final T _data;
+
+  @override
+  T get data => _data;
+}
+
+class _FakeCallable extends Fake implements HttpsCallable {
+  _FakeCallable(this._name, this._handler);
+
+  final String _name;
+  final Future<Object?> Function(String name, Object? params) _handler;
+
+  @override
+  Future<HttpsCallableResult<T>> call<T>([dynamic parameters]) async {
+    final res = await _handler(_name, parameters);
+    return _FakeCallableResult<T>(res as T);
+  }
+}
+
+class _FakeFunctions extends Fake implements FirebaseFunctions {
+  _FakeFunctions(this._handler);
+
+  final Future<Object?> Function(String name, Object? params) _handler;
+  final List<({String name, Object? params})> calls = [];
+
+  @override
+  HttpsCallable httpsCallable(String name, {HttpsCallableOptions? options}) {
+    return _FakeCallable(name, (fnName, params) {
+      calls.add((name: fnName, params: params));
+      return _handler(fnName, params);
+    });
+  }
 }
 
 void main() {
-  test('a sent reminder posts the ids with the ID token and reports who waits',
-      () async {
-    final sent = <RequestOptions>[];
-    final result = await _client(200, {'waiting': 3, 'pushes': 4}, sent)
+  test('a sent reminder calls pingTourNotice and reports who waits', () async {
+    final fn = _FakeFunctions(
+        (_, __) async => {'status': 'sent', 'waiting': 3, 'pushes': 4});
+    final result = await NoticePingClient(functions: fn)
         .ping(tourId: 't1', noticeId: 'n1');
 
     expect(result.status, NoticePingStatus.sent);
     expect(result.waiting, 3);
-    expect(sent.single.uri.toString(), NoticePingClient.url);
-    expect(sent.single.data, {'tourId': 't1', 'noticeId': 'n1'});
-    expect(sent.single.headers['Authorization'], 'Bearer tok');
+    expect(fn.calls.single.name, 'pingTourNotice');
+    expect(fn.calls.single.params, {'tourId': 't1', 'noticeId': 'n1'});
   });
 
   test('too soon says how long to wait', () async {
-    final result = await _client(429, {
-      'detail': {'reason': 'too_soon', 'retryAfter': 600}
-    }, []).ping(tourId: 't1', noticeId: 'n1');
+    final fn = _FakeFunctions((_, __) async => {
+          'status': 'refused',
+          'reason': 'too_soon',
+          'retryAfter': 600,
+        });
+    final result = await NoticePingClient(functions: fn)
+        .ping(tourId: 't1', noticeId: 'n1');
 
     expect(result.status, NoticePingStatus.tooSoon);
     expect(result.retryAfter, const Duration(minutes: 10));
   });
 
   test('each refusal reads as what the admin should be told', () {
-    NoticePingStatus of(int code, String reason) =>
-        NoticePingResult.fromResponse(code, {
-          'detail': {'reason': reason, 'retryAfter': 0}
+    NoticePingStatus of(String reason) => NoticePingResult.fromCallableData({
+          'status': 'refused',
+          'reason': reason,
+          'retryAfter': 0,
         }).status;
 
-    expect(of(409, 'nobody_waiting'), NoticePingStatus.nobodyWaiting);
-    expect(of(409, 'archived'), NoticePingStatus.closed);
-    expect(of(409, 'no_answer_needed'), NoticePingStatus.closed);
-    expect(of(404, 'not_found'), NoticePingStatus.closed);
-    expect(NoticePingResult.fromResponse(403, {'detail': 'Only admins'}).status,
+    expect(of('nobody_waiting'), NoticePingStatus.nobodyWaiting);
+    expect(of('archived'), NoticePingStatus.closed);
+    expect(of('no_answer_needed'), NoticePingStatus.closed);
+    expect(of('not_found'), NoticePingStatus.closed);
+    expect(NoticePingResult.fromCallableData({'status': 'unknown'}).status,
         NoticePingStatus.failed);
-    expect(NoticePingResult.fromResponse(500, 'oops').status,
+    expect(NoticePingResult.fromCallableData('oops').status,
         NoticePingStatus.failed);
   });
 
-  test('a request with no connection reads as failed, not as a crash',
-      () async {
-    final dio = Dio();
-    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
-      handler.reject(DioException.connectionError(
-          requestOptions: options, reason: 'offline'));
-    }));
-    final result = await NoticePingClient(dio: dio, idToken: () async => 'tok')
+  test('an exception reads as failed, not as a crash', () async {
+    final fn = _FakeFunctions((_, __) async => throw FirebaseFunctionsException(
+          code: 'unavailable',
+          message: 'offline',
+        ));
+    final result = await NoticePingClient(functions: fn)
         .ping(tourId: 't1', noticeId: 'n1');
 
     expect(result.status, NoticePingStatus.failed);
