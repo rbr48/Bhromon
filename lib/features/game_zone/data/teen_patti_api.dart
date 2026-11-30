@@ -9,7 +9,7 @@ import 'firebase_game_callable.dart';
 /// the result.
 class TeenPattiApi {
   TeenPattiApi({FirebaseFunctions? functions})
-    : _callable = FirebaseGameCallable(functions: functions);
+      : _callable = FirebaseGameCallable(functions: functions);
 
   final FirebaseGameCallable _callable;
 

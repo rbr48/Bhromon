@@ -9,7 +9,7 @@ import 'firebase_game_callable.dart';
 /// it is shot. It never decides the result.
 class CarromApi {
   CarromApi({FirebaseFunctions? functions})
-    : _callable = FirebaseGameCallable(functions: functions);
+      : _callable = FirebaseGameCallable(functions: functions);
 
   final FirebaseGameCallable _callable;
 

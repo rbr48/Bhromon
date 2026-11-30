@@ -4,7 +4,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 /// Functions in `asia-south1`.
 class FirebaseGameCallable {
   FirebaseGameCallable({FirebaseFunctions? functions})
-    : _functionsOverride = functions;
+      : _functionsOverride = functions;
 
   final FirebaseFunctions? _functionsOverride;
 

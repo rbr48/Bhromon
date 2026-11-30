@@ -8,7 +8,7 @@ import 'firebase_game_callable.dart';
 /// action, so the phone only asks; it never decides the result.
 class Card29Api {
   Card29Api({FirebaseFunctions? functions})
-    : _callable = FirebaseGameCallable(functions: functions);
+      : _callable = FirebaseGameCallable(functions: functions);
 
   final FirebaseGameCallable _callable;
 
