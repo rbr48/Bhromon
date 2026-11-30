@@ -1,368 +1,245 @@
 import 'package:cloud_functions/cloud_functions.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bhromon/features/game_zone/data/card29_api.dart';
 import 'package:bhromon/features/game_zone/data/carrom_api.dart';
 import 'package:bhromon/features/game_zone/data/teen_patti_api.dart';
 
+class _FakeHttpsCallableResult<T> extends Fake
+    implements HttpsCallableResult<T> {
+  _FakeHttpsCallableResult(this._data);
+
+  final T _data;
+
+  @override
+  T get data => _data;
+}
+
+class _FakeHttpsCallable extends Fake implements HttpsCallable {
+  _FakeHttpsCallable(this._name, this._handler);
+
+  final String _name;
+  final Future<dynamic> Function(String name, dynamic parameters) _handler;
+
+  @override
+  Future<HttpsCallableResult<T>> call<T>([dynamic parameters]) async {
+    final result = await _handler(_name, parameters);
+    return _FakeHttpsCallableResult<T>(result as T);
+  }
+}
+
+class _FakeFirebaseFunctions extends Fake implements FirebaseFunctions {
+  final List<({String name, dynamic payload})> calls = [];
+  FirebaseFunctionsException? nextError;
+  Map<String, dynamic> responses = const {
+    'card29Advance': {'status': 'bot'},
+    'teenPattiAdvance': {'status': 'auto'},
+    'carromAdvance': {'status': 'bot'},
+  };
+
+  @override
+  HttpsCallable httpsCallable(String name, {HttpsCallableOptions? options}) {
+    return _FakeHttpsCallable(name, (fnName, parameters) async {
+      calls.add((name: fnName, payload: parameters));
+      final err = nextError;
+      if (err != null) {
+        nextError = null;
+        throw err;
+      }
+      return responses[fnName] ?? <String, dynamic>{'status': 'ok'};
+    });
+  }
+}
+
 void main() {
-  group('Card29Api VPS calls', () {
-    late Dio dio;
-    late List<RequestOptions> capturedRequests;
+  group('Card29Api Firebase Functions calls', () {
+    late _FakeFirebaseFunctions functions;
 
     setUp(() {
-      capturedRequests = [];
-      dio = Dio(BaseOptions(baseUrl: 'https://bhromon.fun/api/games'));
-      dio.interceptors.add(InterceptorsWrapper(
-        onRequest: (options, handler) {
-          capturedRequests.add(options);
-          final path = options.path;
-
-          if (path.endsWith('/card29Start')) {
-            handler.resolve(Response(
-              requestOptions: options,
-              statusCode: 200,
-              data: {
-                'result': {'status': 'started'}
-              },
-            ));
-          } else if (path.endsWith('/card29Act')) {
-            if (options.data is Map &&
-                options.data['action']?['type'] == 'illegal') {
-              handler.reject(DioException(
-                requestOptions: options,
-                response: Response(
-                  requestOptions: options,
-                  statusCode: 400,
-                  data: {
-                    'error': {
-                      'message': 'Cannot play trump before reveal.',
-                      'status': 'INVALID_ARGUMENT',
-                    },
-                  },
-                ),
-                type: DioExceptionType.badResponse,
-              ));
-            } else {
-              handler.resolve(Response(
-                requestOptions: options,
-                statusCode: 200,
-                data: {
-                  'result': {'status': 'acted'}
-                },
-              ));
-            }
-          } else if (path.endsWith('/card29Advance')) {
-            handler.resolve(Response(
-              requestOptions: options,
-              statusCode: 200,
-              data: {
-                'result': {'status': 'bot'}
-              },
-            ));
-          } else if (path.endsWith('/card29Leave')) {
-            handler.resolve(Response(
-              requestOptions: options,
-              statusCode: 200,
-              data: {
-                'result': {'status': 'left'}
-              },
-            ));
-          } else {
-            handler.next(options);
-          }
-        },
-      ));
+      functions = _FakeFirebaseFunctions();
     });
 
-    test('start, act, advance, leave execute through VPS endpoints', () async {
-      final api = Card29Api(
-        dio: dio,
-        baseUrl: 'https://bhromon.fun/api/games',
-      );
+    test('start, act, advance, leave call Firebase Cloud Functions', () async {
+      final api = Card29Api(functions: functions);
 
-      // start
       await api.start(tourId: 't1', gameId: 'g1');
-      expect(capturedRequests.last.path, contains('/card29Start'));
-      expect(capturedRequests.last.data, {'tourId': 't1', 'gameId': 'g1'});
+      expect(functions.calls.last.name, 'card29Start');
+      expect(functions.calls.last.payload, {'tourId': 't1', 'gameId': 'g1'});
 
-      // act
       await api.act(
         tourId: 't1',
         gameId: 'g1',
         action: {'type': 'bid', 'bid': 16},
         expectedStep: 3,
       );
-      expect(capturedRequests.last.path, contains('/card29Act'));
+      expect(functions.calls.last.name, 'card29Act');
+      expect(functions.calls.last.payload, {
+        'tourId': 't1',
+        'gameId': 'g1',
+        'action': {'type': 'bid', 'bid': 16},
+        'expectedStep': 3,
+      });
 
-      // advance
-      final status =
-          await api.advance(tourId: 't1', gameId: 'g1', expectedStep: 4);
+      final status = await api.advance(
+        tourId: 't1',
+        gameId: 'g1',
+        expectedStep: 4,
+      );
       expect(status, 'bot');
-      expect(capturedRequests.last.path, contains('/card29Advance'));
+      expect(functions.calls.last.name, 'card29Advance');
 
-      // leave
       await api.leave(tourId: 't1', gameId: 'g1');
-      expect(capturedRequests.last.path, contains('/card29Leave'));
+      expect(functions.calls.last.name, 'card29Leave');
     });
 
-    test('maps rejected server response into FirebaseFunctionsException',
-        () async {
-      final api = Card29Api(
-        dio: dio,
-        baseUrl: 'https://bhromon.fun/api/games',
+    test('propagates FirebaseFunctionsException from server', () async {
+      final api = Card29Api(functions: functions);
+      functions.nextError = FirebaseFunctionsException(
+        message: 'Cannot play trump before reveal.',
+        code: 'invalid-argument',
       );
 
-      try {
-        await api.act(
+      await expectLater(
+        () => api.act(
           tourId: 't1',
           gameId: 'g1',
           action: {'type': 'illegal'},
           expectedStep: 1,
-        );
-        fail('Should have thrown FirebaseFunctionsException');
-      } on FirebaseFunctionsException catch (e) {
-        expect(e.message, 'Cannot play trump before reveal.');
-        expect(e.code, 'invalid-argument');
-      }
+        ),
+        throwsA(
+          isA<FirebaseFunctionsException>()
+              .having((e) => e.code, 'code', 'invalid-argument')
+              .having(
+                (e) => e.message,
+                'message',
+                'Cannot play trump before reveal.',
+              ),
+        ),
+      );
     });
   });
 
-  group('TeenPattiApi VPS calls', () {
-    late Dio dio;
-    late List<RequestOptions> capturedRequests;
+  group('TeenPattiApi Firebase Functions calls', () {
+    late _FakeFirebaseFunctions functions;
 
     setUp(() {
-      capturedRequests = [];
-      dio = Dio(BaseOptions(baseUrl: 'https://bhromon.fun/api/games'));
-      dio.interceptors.add(InterceptorsWrapper(
-        onRequest: (options, handler) {
-          capturedRequests.add(options);
-          final path = options.path;
-
-          if (path.endsWith('/teenPattiStart')) {
-            handler.resolve(Response(
-              requestOptions: options,
-              statusCode: 200,
-              data: {
-                'result': {'status': 'started'}
-              },
-            ));
-          } else if (path.endsWith('/teenPattiAct')) {
-            if (options.data is Map &&
-                options.data['action']?['type'] == 'insufficient_balance') {
-              handler.reject(DioException(
-                requestOptions: options,
-                response: Response(
-                  requestOptions: options,
-                  statusCode: 400,
-                  data: {
-                    'error': {
-                      'message': 'Insufficient chips to chaal.',
-                      'status': 'FAILED_PRECONDITION',
-                    },
-                  },
-                ),
-                type: DioExceptionType.badResponse,
-              ));
-            } else {
-              handler.resolve(Response(
-                requestOptions: options,
-                statusCode: 200,
-                data: {
-                  'result': {'status': 'acted'}
-                },
-              ));
-            }
-          } else if (path.endsWith('/teenPattiAdvance')) {
-            handler.resolve(Response(
-              requestOptions: options,
-              statusCode: 200,
-              data: {
-                'result': {'status': 'auto'}
-              },
-            ));
-          } else if (path.endsWith('/teenPattiLeave')) {
-            handler.resolve(Response(
-              requestOptions: options,
-              statusCode: 200,
-              data: {
-                'result': {'status': 'left'}
-              },
-            ));
-          } else {
-            handler.next(options);
-          }
-        },
-      ));
+      functions = _FakeFirebaseFunctions();
     });
 
-    test('start, act, advance, leave execute through VPS endpoints', () async {
-      final api = TeenPattiApi(
-        dio: dio,
-        baseUrl: 'https://bhromon.fun/api/games',
-      );
+    test('start, act, advance, leave call Firebase Cloud Functions', () async {
+      final api = TeenPattiApi(functions: functions);
 
-      await api.start(tourId: 't2', gameId: 'g2');
-      expect(capturedRequests.last.path, contains('/teenPattiStart'));
+      await api.start(tourId: 't1', gameId: 'g2');
+      expect(functions.calls.last.name, 'teenPattiStart');
 
       await api.act(
-        tourId: 't2',
+        tourId: 't1',
         gameId: 'g2',
-        action: {'type': 'chaal', 'amount': 10},
-        expectedStep: 2,
+        action: {'type': 'chaal', 'amount': 20},
+        expectedStep: 5,
       );
-      expect(capturedRequests.last.path, contains('/teenPattiAct'));
+      expect(functions.calls.last.name, 'teenPattiAct');
+      expect(functions.calls.last.payload['expectedStep'], 5);
 
-      final status =
-          await api.advance(tourId: 't2', gameId: 'g2', expectedStep: 2);
+      final status = await api.advance(
+        tourId: 't1',
+        gameId: 'g2',
+        expectedStep: 6,
+      );
       expect(status, 'auto');
-      expect(capturedRequests.last.path, contains('/teenPattiAdvance'));
+      expect(functions.calls.last.name, 'teenPattiAdvance');
 
-      await api.leave(tourId: 't2', gameId: 'g2');
-      expect(capturedRequests.last.path, contains('/teenPattiLeave'));
+      await api.leave(tourId: 't1', gameId: 'g2');
+      expect(functions.calls.last.name, 'teenPattiLeave');
     });
 
-    test('maps rejected server response into FirebaseFunctionsException',
-        () async {
-      final api = TeenPattiApi(
-        dio: dio,
-        baseUrl: 'https://bhromon.fun/api/games',
+    test('propagates FirebaseFunctionsException from server', () async {
+      final api = TeenPattiApi(functions: functions);
+      functions.nextError = FirebaseFunctionsException(
+        message: 'Not your turn.',
+        code: 'failed-precondition',
       );
 
-      try {
-        await api.act(
-          tourId: 't2',
+      await expectLater(
+        () => api.act(
+          tourId: 't1',
           gameId: 'g2',
-          action: {'type': 'insufficient_balance'},
-          expectedStep: 1,
-        );
-        fail('Should have thrown FirebaseFunctionsException');
-      } on FirebaseFunctionsException catch (e) {
-        expect(e.message, 'Insufficient chips to chaal.');
-        expect(e.code, 'failed-precondition');
-      }
+          action: {'type': 'pack'},
+          expectedStep: 2,
+        ),
+        throwsA(
+          isA<FirebaseFunctionsException>()
+              .having((e) => e.code, 'code', 'failed-precondition')
+              .having((e) => e.message, 'message', 'Not your turn.'),
+        ),
+      );
     });
   });
 
-  group('CarromApi VPS calls', () {
-    late Dio dio;
-    late List<RequestOptions> capturedRequests;
+  group('CarromApi Firebase Functions calls', () {
+    late _FakeFirebaseFunctions functions;
 
     setUp(() {
-      capturedRequests = [];
-      dio = Dio(BaseOptions(baseUrl: 'https://bhromon.fun/api/games'));
-      dio.interceptors.add(InterceptorsWrapper(
-        onRequest: (options, handler) {
-          capturedRequests.add(options);
-          final path = options.path;
-
-          if (path.endsWith('/carromStart')) {
-            handler.resolve(Response(
-              requestOptions: options,
-              statusCode: 200,
-              data: {
-                'result': {'status': 'started'}
-              },
-            ));
-          } else if (path.endsWith('/carromShoot')) {
-            if (options.data is Map && options.data['expectedStep'] == 999) {
-              handler.reject(DioException(
-                requestOptions: options,
-                response: Response(
-                  requestOptions: options,
-                  statusCode: 400,
-                  data: {
-                    'error': {
-                      'message': 'Shot made on old board view.',
-                      'status': 'FAILED_PRECONDITION',
-                    },
-                  },
-                ),
-                type: DioExceptionType.badResponse,
-              ));
-            } else {
-              handler.resolve(Response(
-                requestOptions: options,
-                statusCode: 200,
-                data: {
-                  'result': {'status': 'shot'}
-                },
-              ));
-            }
-          } else if (path.endsWith('/carromAdvance')) {
-            handler.resolve(Response(
-              requestOptions: options,
-              statusCode: 200,
-              data: {
-                'result': {'status': 'bot'}
-              },
-            ));
-          } else if (path.endsWith('/carromLeave')) {
-            handler.resolve(Response(
-              requestOptions: options,
-              statusCode: 200,
-              data: {
-                'result': {'status': 'left'}
-              },
-            ));
-          } else {
-            handler.next(options);
-          }
-        },
-      ));
+      functions = _FakeFirebaseFunctions();
     });
 
-    test('start, shoot, advance, leave execute through VPS endpoints',
-        () async {
-      final api = CarromApi(
-        dio: dio,
-        baseUrl: 'https://bhromon.fun/api/games',
-      );
+    test(
+      'start, shoot, advance, leave call Firebase Cloud Functions',
+      () async {
+        final api = CarromApi(functions: functions);
 
-      await api.start(tourId: 't3', gameId: 'g3');
-      expect(capturedRequests.last.path, contains('/carromStart'));
+        await api.start(tourId: 't1', gameId: 'g3');
+        expect(functions.calls.last.name, 'carromStart');
 
-      await api.shoot(
-        tourId: 't3',
-        gameId: 'g3',
-        x: 0.0,
-        angle: 1.57,
-        power: 0.8,
-        expectedStep: 0,
-      );
-      expect(capturedRequests.last.path, contains('/carromShoot'));
-
-      final status =
-          await api.advance(tourId: 't3', gameId: 'g3', expectedStep: 1);
-      expect(status, 'bot');
-      expect(capturedRequests.last.path, contains('/carromAdvance'));
-
-      await api.leave(tourId: 't3', gameId: 'g3');
-      expect(capturedRequests.last.path, contains('/carromLeave'));
-    });
-
-    test('maps rejected server response into FirebaseFunctionsException',
-        () async {
-      final api = CarromApi(
-        dio: dio,
-        baseUrl: 'https://bhromon.fun/api/games',
-      );
-
-      try {
         await api.shoot(
-          tourId: 't3',
+          tourId: 't1',
+          gameId: 'g3',
+          x: 0.25,
+          angle: 1.57,
+          power: 0.85,
+          expectedStep: 7,
+        );
+        expect(functions.calls.last.name, 'carromShoot');
+        expect(functions.calls.last.payload['shot'], {
+          'x': 0.25,
+          'angle': 1.57,
+          'power': 0.85,
+        });
+
+        final status = await api.advance(
+          tourId: 't1',
+          gameId: 'g3',
+          expectedStep: 8,
+        );
+        expect(status, 'bot');
+        expect(functions.calls.last.name, 'carromAdvance');
+
+        await api.leave(tourId: 't1', gameId: 'g3');
+        expect(functions.calls.last.name, 'carromLeave');
+      },
+    );
+
+    test('propagates FirebaseFunctionsException from server', () async {
+      final api = CarromApi(functions: functions);
+      functions.nextError = FirebaseFunctionsException(
+        message: 'Out of date board step.',
+        code: 'aborted',
+      );
+
+      await expectLater(
+        () => api.shoot(
+          tourId: 't1',
           gameId: 'g3',
           x: 0.0,
-          angle: 1.57,
-          power: 0.8,
-          expectedStep: 999,
-        );
-        fail('Should have thrown FirebaseFunctionsException');
-      } on FirebaseFunctionsException catch (e) {
-        expect(e.message, 'Shot made on old board view.');
-        expect(e.code, 'failed-precondition');
-      }
+          angle: 0.0,
+          power: 0.5,
+          expectedStep: 1,
+        ),
+        throwsA(
+          isA<FirebaseFunctionsException>()
+              .having((e) => e.code, 'code', 'aborted')
+              .having((e) => e.message, 'message', 'Out of date board step.'),
+        ),
+      );
     });
   });
 }
