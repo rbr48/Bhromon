@@ -39,13 +39,14 @@ service firebase.storage {
     function isTourOwner(tourId) {
       return isAuth() &&
              firestore.exists(/databases/(default)/documents/tours/$(tourId)) &&
-             firestore.get(/databases/(default)/documents/tours/$(tourId)).data.ownerEmail == tourEmail();
+             (firestore.get(/databases/(default)/documents/tours/$(tourId)).data.get('ownerUid', '') == request.auth.uid ||
+              firestore.get(/databases/(default)/documents/tours/$(tourId)).data.get('ownerEmail', '') == tourEmail());
     }
     function isTourMember(tourId) {
       return isAuth() && (
         isTourOwner(tourId) ||
         (firestore.exists(/databases/(default)/documents/memberships/$(tourId + '__' + tourEmail())) &&
-         tourMembership(tourId).data.status == 'active')
+         tourMembership(tourId).data.get('status', '') == 'active')
       );
     }
     function isTourAdmin(tourId) {
