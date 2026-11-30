@@ -87,7 +87,7 @@ class FcmService {
     try {
       if (!kIsWeb) {
         const androidInit =
-            AndroidInitializationSettings('@mipmap/launcher_icon');
+            AndroidInitializationSettings('@drawable/ic_notification_small');
         const darwinInit = DarwinInitializationSettings(
           requestAlertPermission: true,
           requestBadgePermission: true,
@@ -301,7 +301,8 @@ class FcmService {
       priority: sos ? Priority.max : Priority.high,
       category: sos ? AndroidNotificationCategory.alarm : null,
       styleInformation: style,
-      icon: '@mipmap/launcher_icon',
+      icon: '@drawable/ic_notification_small',
+      color: const Color(0xFF1B5E20),
       tag: tag,
     );
 
