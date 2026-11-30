@@ -30,6 +30,20 @@
     ],
     "rewrites": [
       {
+        "source": "/api/news/**",
+        "run": {
+          "serviceId": "bhromon-api",
+          "region": "asia-south1"
+        }
+      },
+      {
+        "source": "/api/quiz/**",
+        "run": {
+          "serviceId": "bhromon-api",
+          "region": "asia-south1"
+        }
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

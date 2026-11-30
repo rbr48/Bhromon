@@ -208,11 +208,11 @@ async def lifespan(app: FastAPI):
         if os.getenv("DISABLE_NOTIF_WATCHER") != "1":
             notification_watcher.start()
             story_cleanup_scheduler.start()
-        family_date_scheduler.start()
-        ack_reminder_scheduler.start()
-        session_reminder_scheduler.start()
-        problem_set_reminder_scheduler.start()
-        assignment_reminder_scheduler.start()
+            family_date_scheduler.start()
+            ack_reminder_scheduler.start()
+            session_reminder_scheduler.start()
+            problem_set_reminder_scheduler.start()
+            assignment_reminder_scheduler.start()
     # The live relay drops members who have been silent for two minutes.
     live_sweep = asyncio.create_task(live.sweep_forever())
     yield

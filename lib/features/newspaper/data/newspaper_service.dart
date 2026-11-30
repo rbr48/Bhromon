@@ -11,7 +11,7 @@ class NewspaperService {
   static final NewspaperService _instance = NewspaperService._internal();
   factory NewspaperService() => _instance;
 
-  static const String _kBaseUrl = 'https://bhromon.fun/api/news';
+  static const String _kBaseUrl = 'https://app.bhromon.fun/api/news';
   static const String _kPrefsBox = 'newspaper_prefs';
 
   late final Dio _dio;
