@@ -1,5 +1,4 @@
-import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 
 /// What came of an admin's reminder to the members who have not answered a notice.
 enum NoticePingStatus {
@@ -36,66 +35,70 @@ class NoticePingResult {
   /// [NoticePingStatus.tooSoon].
   final Duration retryAfter;
 
-  /// Reads the media server's answer to `POST /notify/notice/ping`
-  /// (`media-server/main.py`, `ping_notice`).
-  static NoticePingResult fromResponse(int? statusCode, Object? data) {
-    if (statusCode == 200) {
-      final waiting = data is Map ? data['waiting'] : null;
-      return NoticePingResult(NoticePingStatus.sent,
-          waiting: waiting is int ? waiting : 0);
+  /// Maps the `pingTourNotice` Cloud Function payload into a [NoticePingResult].
+  static NoticePingResult fromCallableData(Object? data) {
+    if (data is! Map) {
+      return const NoticePingResult(NoticePingStatus.failed);
     }
-    final detail = data is Map ? data['detail'] : null;
-    final reason = detail is Map ? detail['reason'] : null;
-    if (statusCode == 429) {
-      final seconds = detail is Map ? detail['retryAfter'] : null;
-      return NoticePingResult(NoticePingStatus.tooSoon,
-          retryAfter: Duration(seconds: seconds is int ? seconds : 0));
+    final status = data['status'];
+    if (status == 'sent') {
+      final waiting = data['waiting'];
+      return NoticePingResult(
+        NoticePingStatus.sent,
+        waiting:
+            waiting is int ? waiting : (waiting is num ? waiting.toInt() : 0),
+      );
     }
-    if (reason == 'nobody_waiting') {
-      return const NoticePingResult(NoticePingStatus.nobodyWaiting);
-    }
-    if (reason == 'archived' ||
-        reason == 'not_found' ||
-        reason == 'no_answer_needed') {
-      return const NoticePingResult(NoticePingStatus.closed);
+    if (status == 'refused') {
+      final reason = data['reason'];
+      if (reason == 'too_soon') {
+        final seconds = data['retryAfter'];
+        return NoticePingResult(
+          NoticePingStatus.tooSoon,
+          retryAfter: Duration(
+            seconds: seconds is int
+                ? seconds
+                : (seconds is num ? seconds.toInt() : 0),
+          ),
+        );
+      }
+      if (reason == 'nobody_waiting') {
+        return const NoticePingResult(NoticePingStatus.nobodyWaiting);
+      }
+      if (reason == 'archived' ||
+          reason == 'not_found' ||
+          reason == 'no_answer_needed') {
+        return const NoticePingResult(NoticePingStatus.closed);
+      }
     }
     return const NoticePingResult(NoticePingStatus.failed);
   }
 }
 
-/// Asks the media server to remind a notice's waiting members now. Only an owner or
-/// admin of the group may; the server checks that, and sends one reminder per notice
-/// every 30 minutes at most.
+/// Asks the `pingTourNotice` Cloud Function to remind a notice's waiting
+/// members now. Only an owner or admin of the group may; the server checks
+/// that, and sends one reminder per notice every 30 minutes at most.
 class NoticePingClient {
-  NoticePingClient({Dio? dio, Future<String?> Function()? idToken})
-      : _dio = dio ?? Dio(),
-        _idToken = idToken ??
-            (() async => FirebaseAuth.instance.currentUser?.getIdToken());
+  NoticePingClient({FirebaseFunctions? functions})
+      : _functionsOverride = functions;
 
-  static const String url = 'https://bhromon.fun/api/media/notify/notice/ping';
+  final FirebaseFunctions? _functionsOverride;
 
-  final Dio _dio;
-  final Future<String?> Function() _idToken;
+  FirebaseFunctions get _functions =>
+      _functionsOverride ??
+      FirebaseFunctions.instanceFor(region: 'asia-south1');
 
   Future<NoticePingResult> ping({
     required String tourId,
     required String noticeId,
   }) async {
     try {
-      final token = await _idToken();
-      final response = await _dio.post<Object?>(
-        url,
-        data: {'tourId': tourId, 'noticeId': noticeId},
-        options: Options(
-          headers: {
-            if (token != null && token.isNotEmpty)
-              'Authorization': 'Bearer $token',
-          },
-          // Refusals carry their reason in the body, so read them instead of throwing.
-          validateStatus: (_) => true,
-        ),
-      );
-      return NoticePingResult.fromResponse(response.statusCode, response.data);
+      final response =
+          await _functions.httpsCallable('pingTourNotice').call<dynamic>({
+        'tourId': tourId,
+        'noticeId': noticeId,
+      });
+      return NoticePingResult.fromCallableData(response.data);
     } on Exception {
       return const NoticePingResult(NoticePingStatus.failed);
     }
