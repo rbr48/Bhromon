@@ -1312,6 +1312,9 @@ class _InstafeedPostCardState extends State<InstafeedPostCard> {
               children: [
                 InstafeedCarousel(
                   imageUrls: mediaList,
+                  thumbnailUrls: mediaList
+                      .map((u) => widget.post.thumbnailFor(u))
+                      .toList(),
                   aspectRatio: widget.post.aspectRatio ?? 1.0,
                   colorFilter: widget.colorFilter,
                   onDoubleTap: _onDoubleTap,

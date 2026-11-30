@@ -88,5 +88,45 @@ void main() {
       expect(
           await TourMediaUploader.deleteMedia('/local/path/img.jpg'), isTrue);
     });
+
+    test('compressImageIfNeeded returns original bytes for small images',
+        () async {
+      final small = Uint8List.fromList(List.filled(100, 42));
+      final result = await TourMediaUploader.compressImageIfNeeded(
+        small,
+        contentType: 'image/jpeg',
+        extension: 'jpg',
+      );
+      expect(result, same(small));
+    });
+
+    test('compressImageIfNeeded skips non-image content types and gifs',
+        () async {
+      final large = Uint8List.fromList(List.filled(300 * 1024, 7));
+      final videoRes = await TourMediaUploader.compressImageIfNeeded(
+        large,
+        contentType: 'video/mp4',
+        extension: 'mp4',
+      );
+      expect(videoRes, same(large));
+
+      final gifRes = await TourMediaUploader.compressImageIfNeeded(
+        large,
+        contentType: 'image/gif',
+        extension: 'gif',
+      );
+      expect(gifRes, same(large));
+    });
+
+    test('compressImageIfNeeded gracefully falls back when plugin unavailable',
+        () async {
+      final large = Uint8List.fromList(List.filled(300 * 1024, 9));
+      final result = await TourMediaUploader.compressImageIfNeeded(
+        large,
+        contentType: 'image/jpeg',
+        extension: 'jpg',
+      );
+      expect(result, same(large));
+    });
   });
 }

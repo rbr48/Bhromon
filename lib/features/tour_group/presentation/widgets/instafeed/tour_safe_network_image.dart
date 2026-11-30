@@ -20,6 +20,7 @@ import '../../../domain/models/tour_post_models.dart';
 /// with an interactive retry button to re-fetch the image without restarting the app.
 class TourSafeNetworkImage extends StatefulWidget {
   final String imageUrl;
+  final String? thumbnailUrl;
   final BoxFit fit;
   final double? width;
   final double? height;
@@ -31,6 +32,7 @@ class TourSafeNetworkImage extends StatefulWidget {
   const TourSafeNetworkImage({
     super.key,
     required this.imageUrl,
+    this.thumbnailUrl,
     this.fit = BoxFit.cover,
     this.width,
     this.height,
@@ -152,29 +154,32 @@ class _TourSafeNetworkImageState extends State<TourSafeNetworkImage> {
     }
 
     final effectiveKey = ValueKey('${widget.imageUrl}#retry_$_retryCount');
+    final hasThumb = widget.thumbnailUrl != null &&
+        _isValidUrl(widget.thumbnailUrl!) &&
+        widget.thumbnailUrl != widget.imageUrl;
 
-    Widget imageWidget;
-    if (kIsWeb) {
-      // Direct Web HTML/Browser image decoding with hardware downsampling
-      imageWidget = Image.network(
-        signedMediaUrl(widget.imageUrl),
-        key: effectiveKey,
-        width: widget.width,
-        height: widget.height,
-        fit: widget.fit,
-        alignment: widget.alignment,
-        cacheWidth: 1080,
-        loadingBuilder: (context, child, loadingProgress) {
-          if (loadingProgress == null) return child;
-          return _buildPlaceholder();
-        },
-        errorBuilder: (context, error, stackTrace) {
-          return _buildErrorUI(context);
-        },
-      );
-    } else {
-      // Mobile: CachedNetworkImage with memory downsampling & fallback
-      imageWidget = CachedNetworkImage(
+    Widget buildMainImage({required bool transparentPlaceholder}) {
+      if (kIsWeb) {
+        return Image.network(
+          signedMediaUrl(widget.imageUrl),
+          key: effectiveKey,
+          width: widget.width,
+          height: widget.height,
+          fit: widget.fit,
+          alignment: widget.alignment,
+          cacheWidth: 1080,
+          loadingBuilder: (context, child, loadingProgress) {
+            if (loadingProgress == null) return child;
+            return transparentPlaceholder
+                ? const SizedBox.shrink()
+                : _buildPlaceholder();
+          },
+          errorBuilder: (context, error, stackTrace) {
+            return _buildErrorUI(context);
+          },
+        );
+      }
+      return CachedNetworkImage(
         key: effectiveKey,
         imageUrl: signedMediaUrl(widget.imageUrl),
         width: widget.width,
@@ -185,7 +190,9 @@ class _TourSafeNetworkImageState extends State<TourSafeNetworkImage> {
         maxWidthDiskCache: 1440,
         fadeInDuration: const Duration(milliseconds: 120),
         fadeOutDuration: const Duration(milliseconds: 120),
-        placeholder: (context, _) => _buildPlaceholder(),
+        placeholder: (context, _) => transparentPlaceholder
+            ? const SizedBox.shrink()
+            : _buildPlaceholder(),
         errorWidget: (context, _, __) {
           return Image.network(
             signedMediaUrl(widget.imageUrl),
@@ -196,7 +203,9 @@ class _TourSafeNetworkImageState extends State<TourSafeNetworkImage> {
             cacheWidth: 1080,
             loadingBuilder: (context, child, loadingProgress) {
               if (loadingProgress == null) return child;
-              return _buildPlaceholder();
+              return transparentPlaceholder
+                  ? const SizedBox.shrink()
+                  : _buildPlaceholder();
             },
             errorBuilder: (context, error, stackTrace) {
               return _buildErrorUI(context);
@@ -204,6 +213,44 @@ class _TourSafeNetworkImageState extends State<TourSafeNetworkImage> {
           );
         },
       );
+    }
+
+    Widget imageWidget;
+    if (hasThumb) {
+      final thumbUrl = signedMediaUrl(widget.thumbnailUrl!);
+      final thumbWidget = kIsWeb
+          ? Image.network(
+              thumbUrl,
+              width: widget.width,
+              height: widget.height,
+              fit: widget.fit,
+              alignment: widget.alignment,
+              cacheWidth: 480,
+              loadingBuilder: (context, child, loadingProgress) {
+                if (loadingProgress == null) return child;
+                return _buildPlaceholder();
+              },
+              errorBuilder: (_, __, ___) => _buildPlaceholder(),
+            )
+          : CachedNetworkImage(
+              imageUrl: thumbUrl,
+              width: widget.width,
+              height: widget.height,
+              fit: widget.fit,
+              alignment: widget.alignment,
+              memCacheWidth: 480,
+              placeholder: (context, _) => _buildPlaceholder(),
+              errorWidget: (_, __, ___) => _buildPlaceholder(),
+            );
+      imageWidget = Stack(
+        fit: StackFit.expand,
+        children: [
+          thumbWidget,
+          buildMainImage(transparentPlaceholder: true),
+        ],
+      );
+    } else {
+      imageWidget = buildMainImage(transparentPlaceholder: false);
     }
 
     if (widget.colorFilter != null) {
