@@ -63,7 +63,7 @@ class VpsQuizService {
   factory VpsQuizService() => _instance;
   VpsQuizService._internal();
 
-  static const String baseUrl = 'https://bhromon.fun/api/quiz/';
+  static const String baseUrl = 'https://app.bhromon.fun/api/quiz/';
   static const String _kQuizCacheBox = 'quiz_cache_box';
 
   final Dio _dio = Dio(BaseOptions(

@@ -45,8 +45,8 @@ class _AdBlockBrowserScreenState extends State<AdBlockBrowserScreen> {
 
   String get _effectiveUrl {
     if (kIsWeb) {
-      // Route through our VPS Ad-Free and frame-unrestricted proxy
-      return 'https://bhromon.fun/api/news/proxy?url=${Uri.encodeComponent(_currentUrl)}';
+      // Route through our Firebase-hosted Cloud Run Ad-Free and frame-unrestricted proxy
+      return 'https://app.bhromon.fun/api/news/proxy?url=${Uri.encodeComponent(_currentUrl)}';
     }
     return _currentUrl;
   }

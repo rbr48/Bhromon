@@ -10,7 +10,8 @@ import 'live_journey_session.dart';
 
 /// Where the group's live relay runs (roadmap section 4, LJ-4.4). The token is
 /// sent as the first message, never in the URL, so it stays out of the logs.
-final Uri kJourneyRelayUri = Uri.parse('wss://bhromon.fun/api/live/ws');
+final Uri kJourneyRelayUri =
+    Uri.parse('wss://bhromon-api-919602851188.asia-south1.run.app/api/live/ws');
 
 /// One other member's position, as the relay sends it. Positions are shown on
 /// screen only. They are never stored on the device or on the server (roadmap

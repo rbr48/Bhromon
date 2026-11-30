@@ -357,6 +357,21 @@ class QuizDatabase:
 
 
 quiz_db = QuizDatabase(QUIZ_DB_PATH)
+if quiz_db.count_questions() == 0:
+    try:
+        from quiz_data_districts import DISTRICTS_QUESTIONS
+        from quiz_data_food_safety import FOOD_SAFETY_QUESTIONS
+        from quiz_data_hills_beaches import HILLS_BEACHES_QUESTIONS
+        from quiz_data_nature_heritage import NATURE_HERITAGE_QUESTIONS
+
+        quiz_db.bulk_insert_questions(
+            DISTRICTS_QUESTIONS
+            + HILLS_BEACHES_QUESTIONS
+            + NATURE_HERITAGE_QUESTIONS
+            + FOOD_SAFETY_QUESTIONS
+        )
+    except Exception as _seed_err:
+        logger.warning("Auto-seeding quiz DB skipped: %s", _seed_err)
 quiz_router = APIRouter(tags=["quiz"])
 
 
