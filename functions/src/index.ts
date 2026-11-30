@@ -8,6 +8,10 @@ export { computeExplorerScore } from './computeExplorerScore';
 // ── Chat: rate-limiting & media thumbnails ────────────────────────────────────
 export { chatRateLimiter } from './chatRateLimiter';
 export { generateChatThumbnail } from './generateChatThumbnail';
+export {
+  generateTourThumbnail,
+  attachTourPostThumbnails,
+} from './generateTourThumbnail';
 
 // ── Push Notifications & Reminders (Firebase Cloud Functions + Scheduler) ─────
 export { sendBroadcastNotification } from './sendBroadcastNotification';

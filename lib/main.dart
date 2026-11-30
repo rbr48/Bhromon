@@ -332,23 +332,24 @@ void main() {
         };
       }
 
-      if (!kIsWeb) {
-        // ── Firebase App Check — blocks non-genuine app instances ──────────
-        try {
-          await FirebaseAppCheck.instance.activate(
-            // Use playIntegrity on Android (requires Play Store-signed build)
-            // Falls back gracefully to debug provider in non-release builds.
-            providerAndroid: kReleaseMode
-                ? const AndroidPlayIntegrityProvider()
-                : const AndroidDebugProvider(),
-            providerApple: kReleaseMode
-                ? const AppleDeviceCheckProvider()
-                : const AppleDebugProvider(),
-          );
-          logInfo('[AppCheck] Firebase App Check activated successfully');
-        } catch (e, stack) {
-          logWarning('[AppCheck] Failed to activate App Check', e, stack);
-        }
+      // ── Firebase App Check — blocks non-genuine app instances ────────────
+      try {
+        await FirebaseAppCheck.instance.activate(
+          providerWeb: ReCaptchaEnterpriseProvider(
+            '6LcJPjQtAAAAAHkxqUUciM_pP_KtUBykYBpckYxa',
+          ),
+          // Use playIntegrity on Android (requires Play Store-signed build)
+          // Falls back gracefully to debug provider in non-release builds.
+          providerAndroid: kReleaseMode
+              ? const AndroidPlayIntegrityProvider()
+              : const AndroidDebugProvider(),
+          providerApple: kReleaseMode
+              ? const AppleDeviceCheckProvider()
+              : const AppleDebugProvider(),
+        );
+        logInfo('[AppCheck] Firebase App Check activated successfully');
+      } catch (e, stack) {
+        logWarning('[AppCheck] Failed to activate App Check', e, stack);
       }
 
       // ── Firestore offline persistence (one-time setting) ─────────────────

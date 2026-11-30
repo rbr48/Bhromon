@@ -189,4 +189,27 @@ void main() {
       expect(withText.isEmpty, isFalse);
     });
   });
+
+  group('TourPostItem thumbnailUrls', () {
+    test('round-trips thumbnailUrls and resolves Firebase Storage URLs', () {
+      const storageUrl =
+          'https://firebasestorage.googleapis.com/v0/b/bhromon-ff801.firebasestorage.app/o/tours%2Ft1%2Fposts%2Fimg1.jpg?alt=media&token=abc';
+      const thumbUrl =
+          'https://firebasestorage.googleapis.com/v0/b/bhromon-ff801.firebasestorage.app/o/tours%2Ft1%2Fposts%2Fthumbs%2Fimg1_thumb.webp?alt=media&token=def';
+
+      final post = TourPostItem.fromMap('p1', {
+        'tourId': 't1',
+        'authorEmail': 'a@b.com',
+        'authorName': 'A',
+        'caption': '',
+        'images': [storageUrl],
+        'createdAt': now.toIso8601String(),
+        'thumbnailUrls': {'img1.jpg': thumbUrl},
+      });
+
+      expect(post.thumbnailFor(storageUrl), thumbUrl);
+      expect(post.thumbnailFor('https://example.com/other.jpg'), isNull);
+      expect(post.toMap()['thumbnailUrls'], {'img1.jpg': thumbUrl});
+    });
+  });
 }

@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:flutter/foundation.dart' show Uint8List, visibleForTesting;
+import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/utils/app_logger.dart';
@@ -151,6 +152,52 @@ class TourMediaUploader {
     return '${user?.uid ?? 'unknown'}@bhromon.app';
   }
 
+  /// Compresses JPEG/PNG/WebP images above 250 KB to max 1920×1920 at quality 82
+  /// before uploading. Returns the original bytes if compression fails or does
+  /// not reduce size, so uploads never fail or bloat due to compression.
+  @visibleForTesting
+  static Future<Uint8List> compressImageIfNeeded(
+    Uint8List rawBytes, {
+    required String contentType,
+    required String extension,
+    int minBytesToCompress = 250 * 1024,
+  }) async {
+    if (!contentType.startsWith('image/') ||
+        rawBytes.length <= minBytesToCompress) {
+      return rawBytes;
+    }
+
+    final ext = extension.toLowerCase();
+    final CompressFormat? format = switch (ext) {
+      'jpg' || 'jpeg' => CompressFormat.jpeg,
+      'png' => CompressFormat.png,
+      'webp' => CompressFormat.webp,
+      _ => null,
+    };
+    if (format == null) return rawBytes;
+
+    try {
+      final compressed = await FlutterImageCompress.compressWithList(
+        rawBytes,
+        minWidth: 1920,
+        minHeight: 1920,
+        quality: 82,
+        format: format,
+      );
+      if (compressed.isNotEmpty && compressed.length < rawBytes.length) {
+        logInfo(
+          '[TourMediaUploader] Compressed $ext image: '
+          '${(rawBytes.length / 1024).toStringAsFixed(0)} KB -> '
+          '${(compressed.length / 1024).toStringAsFixed(0)} KB',
+        );
+        return compressed;
+      }
+    } catch (e, st) {
+      logWarning('[TourMediaUploader] Image compression skipped', e, st);
+    }
+    return rawBytes;
+  }
+
   /// Uploads [file] to Firebase Storage under `tours/{tourId}/{folder}/`.
   /// Size and type are checked before anything is sent.
   static Future<TourMediaUpload> start({
@@ -190,7 +237,12 @@ class TourMediaUploader {
       customMetadata: {'uploadedByEmail': _uploaderEmail()},
     );
 
-    final bytes = await file.readAsBytes();
+    final rawBytes = await file.readAsBytes();
+    final bytes = await compressImageIfNeeded(
+      rawBytes,
+      contentType: contentType,
+      extension: ext,
+    );
     final uploadTask = storageRef.putData(bytes, metadata);
 
     double currentProgress = 0.0;

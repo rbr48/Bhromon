@@ -259,6 +259,10 @@ class TourPostItem {
   final List<String> viewers;
   final int viewCount;
 
+  /// Map from stored image filename (e.g. `abc123.jpg`) to its generated
+  /// WebP thumbnail download URL for progressive loading.
+  final Map<String, String> thumbnailUrls;
+
   // Cross-group reshare attribution metadata
   final String? resharedFromTourId;
   final String? resharedFromTourName;
@@ -296,6 +300,7 @@ class TourPostItem {
     this.isArchived = false,
     this.viewers = const [],
     this.viewCount = 0,
+    this.thumbnailUrls = const {},
     this.resharedFromTourId,
     this.resharedFromTourName,
     this.resharedFromAuthorName,
@@ -306,6 +311,19 @@ class TourPostItem {
   bool isViewedBy(String email) => viewers.contains(normalizeEmail(email));
 
   bool isLikedBy(String email) => likes.contains(normalizeEmail(email));
+
+  /// Returns the generated thumbnail URL for [imageUrl], if available.
+  String? thumbnailFor(String imageUrl) {
+    if (thumbnailUrls.isEmpty || imageUrl.isEmpty) return null;
+    final direct = thumbnailUrls[imageUrl];
+    if (direct != null && direct.isNotEmpty) return direct;
+    final uri = Uri.tryParse(imageUrl);
+    if (uri == null || uri.pathSegments.isEmpty) return null;
+    final last = Uri.decodeComponent(uri.pathSegments.last);
+    final fileName = last.contains('/') ? last.split('/').last : last;
+    final thumb = thumbnailUrls[fileName];
+    return (thumb != null && thumb.isNotEmpty) ? thumb : null;
+  }
 
   /// True when every attached media item can be shown on any device.
   bool get hasRemoteMedia {
@@ -342,6 +360,7 @@ class TourPostItem {
     bool? isEdited,
     DateTime? editedAt,
     bool? isArchived,
+    Map<String, String>? thumbnailUrls,
     String? resharedFromTourId,
     String? resharedFromTourName,
     String? resharedFromAuthorName,
@@ -378,6 +397,7 @@ class TourPostItem {
       isArchived: isArchived ?? this.isArchived,
       viewers: viewers,
       viewCount: viewCount,
+      thumbnailUrls: thumbnailUrls ?? this.thumbnailUrls,
       resharedFromTourId: resharedFromTourId ?? this.resharedFromTourId,
       resharedFromTourName: resharedFromTourName ?? this.resharedFromTourName,
       resharedFromAuthorName:
@@ -417,6 +437,7 @@ class TourPostItem {
       if (isArchived) 'isArchived': true,
       'viewCount': effectiveViewCount,
       if (viewers.isNotEmpty) 'viewers': viewers,
+      if (thumbnailUrls.isNotEmpty) 'thumbnailUrls': thumbnailUrls,
       if (resharedFromTourId != null) 'resharedFromTourId': resharedFromTourId,
       if (resharedFromTourName != null)
         'resharedFromTourName': resharedFromTourName,
@@ -434,6 +455,18 @@ class TourPostItem {
         ? (map['viewCount'] as num).toInt()
         : (int.tryParse(map['viewCount']?.toString() ?? '') ?? 0);
     final count = viewersList.isNotEmpty ? viewersList.length : rawViews;
+
+    final rawThumbs = map['thumbnailUrls'];
+    final thumbs = <String, String>{};
+    if (rawThumbs is Map) {
+      for (final entry in rawThumbs.entries) {
+        final k = entry.key?.toString() ?? '';
+        final v = entry.value?.toString() ?? '';
+        if (k.isNotEmpty && v.isNotEmpty) {
+          thumbs[k] = v;
+        }
+      }
+    }
 
     return TourPostItem(
       id: id,
@@ -478,6 +511,7 @@ class TourPostItem {
       isArchived: map['isArchived'] as bool? ?? false,
       viewers: viewersList,
       viewCount: count,
+      thumbnailUrls: thumbs,
       resharedFromTourId: map['resharedFromTourId']?.toString(),
       resharedFromTourName: map['resharedFromTourName']?.toString(),
       resharedFromAuthorName: map['resharedFromAuthorName']?.toString(),

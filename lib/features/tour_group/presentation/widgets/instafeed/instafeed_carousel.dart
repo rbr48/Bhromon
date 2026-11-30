@@ -12,6 +12,7 @@ import 'tour_safe_network_image.dart';
 /// clickable pagination dots, and desktop chevron navigation buttons.
 class InstafeedCarousel extends StatefulWidget {
   final List<String> imageUrls;
+  final List<String?>? thumbnailUrls;
   final double aspectRatio;
   final VoidCallback? onDoubleTap;
   final void Function(int index)? onImageTap;
@@ -20,6 +21,7 @@ class InstafeedCarousel extends StatefulWidget {
   const InstafeedCarousel({
     super.key,
     required this.imageUrls,
+    this.thumbnailUrls,
     this.aspectRatio = 1.0,
     this.onDoubleTap,
     this.onImageTap,
@@ -121,8 +123,13 @@ class _InstafeedCarouselState extends State<InstafeedCarousel> {
                 },
                 itemBuilder: (context, index) {
                   final url = widget.imageUrls[index];
+                  final thumbUrl = (widget.thumbnailUrls != null &&
+                          index < widget.thumbnailUrls!.length)
+                      ? widget.thumbnailUrls![index]
+                      : null;
                   final imageWidget = TourSafeNetworkImage(
                     imageUrl: url,
+                    thumbnailUrl: thumbUrl,
                     fit: BoxFit.cover,
                     colorFilter: widget.colorFilter,
                   );
