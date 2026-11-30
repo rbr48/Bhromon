@@ -1,10 +1,8 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 
@@ -192,13 +190,8 @@ class TourMediaUploader {
       customMetadata: {'uploadedByEmail': _uploaderEmail()},
     );
 
-    final UploadTask uploadTask;
-    if (kIsWeb) {
-      final bytes = await file.readAsBytes();
-      uploadTask = storageRef.putData(bytes, metadata);
-    } else {
-      uploadTask = storageRef.putFile(File(file.path), metadata);
-    }
+    final bytes = await file.readAsBytes();
+    final uploadTask = storageRef.putData(bytes, metadata);
 
     double currentProgress = 0.0;
     var cancelled = false;

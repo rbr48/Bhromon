@@ -245,9 +245,11 @@ class MediaUploadService {
   }) async {
     final ext = file.name.split('.').last.toLowerCase();
     final uniqueName = '${const Uuid().v4().replaceAll('-', '')}.$ext';
-    final storagePath = folder.startsWith('chat_')
-        ? '$folder/$tourOrChatId/$uniqueName'
-        : 'tours/$tourOrChatId/$folder/$uniqueName';
+    final storagePath = folder == 'chat_media'
+        ? 'chat_attachments/$tourOrChatId/$uniqueName'
+        : folder.startsWith('chat_')
+            ? '$folder/$tourOrChatId/$uniqueName'
+            : 'tours/$tourOrChatId/$folder/$uniqueName';
 
     if (kIsWeb) {
       final bytes = await file.readAsBytes();
