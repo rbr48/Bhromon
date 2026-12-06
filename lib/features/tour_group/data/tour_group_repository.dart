@@ -1497,6 +1497,29 @@ class TourGroupRepository {
     return (tourId: null, status: status);
   }
 
+  /// Finds an active tour shared by the signed-in person and [partnerUid],
+  /// returning `(tourId, partnerEmail)` or `null` if they do not share one.
+  Future<({String tourId, String partnerEmail})?> resolveSharedTourForPartner(
+      String partnerUid) async {
+    if (partnerUid.isEmpty) return null;
+    const server = GetOptions(source: Source.server);
+    for (final tourId in await _activeTourIdsFromServer()) {
+      final rows = await _memberships
+          .where('tourId', isEqualTo: tourId)
+          .where('uid', isEqualTo: partnerUid)
+          .where('status', isEqualTo: 'active')
+          .limit(1)
+          .get(server);
+      if (rows.docs.isNotEmpty) {
+        final email = (rows.docs.first.data()['email'] as String?) ?? '';
+        if (email.isNotEmpty) {
+          return (tourId: tourId, partnerEmail: email);
+        }
+      }
+    }
+    return null;
+  }
+
   /// Active members of [tourId], read from the server (see [fetchMyGroupsFromServer]).
   Future<List<TourMember>> fetchMembersFromServer(String tourId) async {
     final rows = await _memberships
