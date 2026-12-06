@@ -860,35 +860,58 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// rather than awaited; Firestore applies one client's writes in order, so the
   /// message follows the chat. Once the server confirms the write, a messages
   /// listener that the rules refused before the chat existed is opened again.
-  void _ensureChatDocument(String currentUid) {
+  Future<void> _ensureChatDocument(String currentUid) async {
     final otherUid = _resolveOtherUid(currentUid);
     if (otherUid == null || otherUid.isEmpty) return;
-    if (_sharedTourId == null || _otherEmail == null) return;
-    final tour = {
-      'sharedTourId': _sharedTourId,
-      'memberEmails': {currentUid: _myEmail, otherUid: _otherEmail},
-    };
     final authState = context.read<AuthCubit>().state;
     final myProfile = authState is Authenticated ? authState.profile : null;
     final myAvatar =
         myProfile?.avatarUrl ?? TourGroupRepository().currentPhotoUrl;
     final myName = myProfile?.displayName ?? _myEmail;
-    FirebaseFirestore.instance.collection('chats').doc(widget.chatId).set({
-      'participants': FieldValue.arrayUnion([currentUid, otherUid]),
-      ...tour,
-      'participantProfiles': {
-        currentUid: {
-          'displayName': myName,
-          if (myAvatar != null && myAvatar.isNotEmpty) 'avatarUrl': myAvatar,
+    if (_sharedTourId == null || _otherEmail == null) {
+      try {
+        final resolved =
+            await TourGroupRepository().resolveSharedTourForPartner(otherUid);
+        if (resolved != null) {
+          if (mounted) {
+            setState(() {
+              _sharedTourId ??= resolved.tourId;
+              _otherEmail ??= resolved.partnerEmail;
+            });
+          } else {
+            _sharedTourId ??= resolved.tourId;
+            _otherEmail ??= resolved.partnerEmail;
+          }
+        }
+      } catch (e) {
+        logWarning('Shared tour lookup failed: $e');
+      }
+    }
+    if (_sharedTourId == null || _otherEmail == null) return;
+    final tour = {
+      'sharedTourId': _sharedTourId,
+      'memberEmails': {currentUid: _myEmail, otherUid: _otherEmail},
+    };
+    try {
+      await FirebaseFirestore.instance
+          .collection('chats')
+          .doc(widget.chatId)
+          .set({
+        'participants': FieldValue.arrayUnion([currentUid, otherUid]),
+        ...tour,
+        'participantProfiles': {
+          currentUid: {
+            'displayName': myName,
+            if (myAvatar != null && myAvatar.isNotEmpty) 'avatarUrl': myAvatar,
+          },
         },
-      },
-    }, SetOptions(merge: true)).then((_) {
+      }, SetOptions(merge: true));
       if (mounted && _messagesListener.documentWriteConfirmed()) {
         _subscribeToLatestMessages();
       }
-    }).catchError((Object e) {
+    } catch (e) {
       logWarning('Chat document write error: $e');
-    });
+    }
   }
 
   /// The text a chat list shows for an encrypted message. No words leave the device.
@@ -1701,6 +1724,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         }
       }
 
+      final resolvedOtherUid = _resolveOtherUid(currentUid);
+      await _ensureChatDocument(currentUid);
+
       final downloadUrl = await MediaUploadService.uploadXFile(
         file: xFile,
         tourOrChatId: widget.chatId,
@@ -1709,9 +1735,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           if (mounted) setState(() => pending.progress = progress);
         },
       );
-
-      final resolvedOtherUid = _resolveOtherUid(currentUid);
-      _ensureChatDocument(currentUid);
       final msgRef = FirebaseFirestore.instance
           .collection('chats')
           .doc(widget.chatId)
@@ -1898,6 +1921,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         }
       }
 
+      final resolvedOtherUid = _resolveOtherUid(currentUid);
+      await _ensureChatDocument(currentUid);
+
       for (int i = 0; i < total; i++) {
         final xf = xFiles[i];
 
@@ -1922,10 +1948,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
 
       if (downloadUrls.isEmpty) return;
-
-      final resolvedOtherUid = _resolveOtherUid(currentUid);
-
-      _ensureChatDocument(currentUid);
 
       final msgRef = FirebaseFirestore.instance
           .collection('chats')
@@ -2069,6 +2091,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         durationSeconds: duration.inSeconds,
       );
       if (mounted) setState(() => _pendingUploads.add(pending));
+      final resolvedOtherUid = _resolveOtherUid(currentUid);
+      await _ensureChatDocument(currentUid);
       final downloadUrl = await MediaUploadService.uploadBytes(
         bytes: voiceBytes,
         path: 'chat_voice/${widget.chatId}/$cleanUploadId.m4a',
@@ -2077,9 +2101,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           if (mounted) setState(() => pending.progress = progress);
         },
       );
-
-      final resolvedOtherUid = _resolveOtherUid(currentUid);
-      _ensureChatDocument(currentUid);
       final msgRef = FirebaseFirestore.instance
           .collection('chats')
           .doc(widget.chatId)
@@ -2200,6 +2221,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         fileSizeBytes: pFile.size,
       );
       if (mounted) setState(() => _pendingUploads.add(pending));
+      final resolvedOtherUid = _resolveOtherUid(currentUid);
+      await _ensureChatDocument(currentUid);
       final downloadUrl = await MediaUploadService.uploadBytes(
         bytes: docBytes,
         path: 'chat_docs/${widget.chatId}/$cleanUploadId$ext',
@@ -2208,9 +2231,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           if (mounted) setState(() => pending.progress = progress);
         },
       );
-
-      final resolvedOtherUid = _resolveOtherUid(currentUid);
-      _ensureChatDocument(currentUid);
       final msgRef = FirebaseFirestore.instance
           .collection('chats')
           .doc(widget.chatId)
