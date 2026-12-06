@@ -9,6 +9,8 @@ service firebase.storage {
     // Maximum allowed file sizes
     function underImageLimit() { return request.resource.size < 10 * 1024 * 1024; }  // 10 MB
     function underVideoLimit() { return request.resource.size < 100 * 1024 * 1024; } // 100 MB
+    function underAudioLimit() { return request.resource.size < 25 * 1024 * 1024; }  // 25 MB
+    function underDocLimit() { return request.resource.size < 50 * 1024 * 1024; }    // 50 MB
 
     // Only allow image MIME types
     function isImage() {
@@ -21,6 +23,11 @@ service firebase.storage {
     // Only allow audio MIME types
     function isAudio() {
       return request.resource.contentType != null && request.resource.contentType.matches('audio/.*');
+    }
+    // Allowed document/archive MIME types (matches media_rules.dart & chat_docs)
+    function isDocument() {
+      return request.resource.contentType != null &&
+             request.resource.contentType.matches('(application/(pdf|msword|vnd\\..*|zip|x-zip-compressed|x-rar-compressed|x-7z-compressed|x-tar|gzip|epub\\+zip|json|x-yaml|xml|sql|rtf|octet-stream)|text/(plain|csv|markdown|tab-separated-values|xml|yaml))');
     }
 
     // ── Tour Group media (posts, reels, stories, scrapbook) ─────────────────
@@ -65,6 +72,21 @@ service firebase.storage {
                             && ((isImage() && underImageLimit()) || (isVideo() && underVideoLimit()));
       allow delete: if isTourMember(tourId)
                     && ((resource.metadata != null && resource.metadata.get('uploadedByEmail', '') == tourEmail()) || isTourAdmin(tourId));
+    }
+
+    // Group channels & study materials also allow voice notes (<= 25 MB) and documents (<= 50 MB).
+    match /tours/{tourId}/channels/{allPaths=**} {
+      allow create, update: if isTourMember(tourId)
+                            && request.resource.metadata != null
+                            && request.resource.metadata.get('uploadedByEmail', '') == tourEmail()
+                            && ((isAudio() && underAudioLimit()) || (isDocument() && underDocLimit()));
+    }
+
+    match /tours/{tourId}/study/{allPaths=**} {
+      allow create, update: if isTourMember(tourId)
+                            && request.resource.metadata != null
+                            && request.resource.metadata.get('uploadedByEmail', '') == tourEmail()
+                            && ((isAudio() && underAudioLimit()) || (isDocument() && underDocLimit()));
     }
 
     // ── Trip Log media ───────────────────────────────────────────────────────
