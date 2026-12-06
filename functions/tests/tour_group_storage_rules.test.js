@@ -46,10 +46,13 @@ describe('Tour Group Storage rules', () => {
     });
   });
 
-  const upload = (email, name, size, contentType, uploader = email) =>
+  const uploadTo = (folder, email, name, size, contentType, uploader = email) =>
     who(email)
-      .ref(`tours/${TOUR}/posts/${name}`)
+      .ref(`tours/${TOUR}/${folder}/${name}`)
       .put(Buffer.alloc(size), { contentType, customMetadata: { uploadedByEmail: uploader } });
+
+  const upload = (email, name, size, contentType, uploader = email) =>
+    uploadTo('posts', email, name, size, contentType, uploader);
 
   test('active members upload images and videos under their own email', async () => {
     await assertSucceeds(upload('member@x.com', 'a.jpg', 1 * MB, 'image/jpeg'));
@@ -82,5 +85,28 @@ describe('Tour Group Storage rules', () => {
     await assertFails(who('member@x.com').ref(`tours/${TOUR}/posts/theirs.jpg`).delete());
     await assertSucceeds(who('member@x.com').ref(`tours/${TOUR}/posts/mine.jpg`).delete());
     await assertSucceeds(who('admin@x.com').ref(`tours/${TOUR}/posts/theirs.jpg`).delete());
+  });
+
+  test('active members upload documents and audio to channels and study materials', async () => {
+    const docxMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    await assertSucceeds(uploadTo('channels', 'member@x.com', 'report.docx', 1 * MB, docxMime));
+    await assertSucceeds(uploadTo('channels', 'member@x.com', 'notes.pdf', 2 * MB, 'application/pdf'));
+    await assertSucceeds(uploadTo('channels', 'member@x.com', 'voice.m4a', 1 * MB, 'audio/mp4'));
+    await assertSucceeds(uploadTo('study', 'member@x.com', 'syllabus.docx', 1 * MB, docxMime));
+    await assertSucceeds(uploadTo('study', 'member@x.com', 'lecture.pdf', 5 * MB, 'application/pdf'));
+    await assertSucceeds(uploadTo('study', 'member@x.com', 'recap.m4a', 1 * MB, 'audio/mp4'));
+  });
+
+  test('channels and study enforce audio (25 MB) and document (50 MB) limits and block scripts', async () => {
+    await assertFails(uploadTo('channels', 'member@x.com', 'big.pdf', 51 * MB, 'application/pdf'));
+    await assertFails(uploadTo('channels', 'member@x.com', 'long.m4a', 26 * MB, 'audio/mp4'));
+    await assertFails(uploadTo('channels', 'member@x.com', 'page.html', 1 * MB, 'text/html'));
+    await assertFails(uploadTo('study', 'member@x.com', 'big.pdf', 51 * MB, 'application/pdf'));
+    await assertFails(uploadTo('study', 'member@x.com', 'page.html', 1 * MB, 'text/html'));
+  });
+
+  test('posts still refuse documents and audio', async () => {
+    await assertFails(upload('member@x.com', 'doc.pdf', 1 * MB, 'application/pdf'));
+    await assertFails(upload('member@x.com', 'voice.m4a', 1 * MB, 'audio/mp4'));
   });
 });
