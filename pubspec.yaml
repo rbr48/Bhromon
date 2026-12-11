@@ -50,7 +50,7 @@ dependencies:
   firebase_auth: ^7.0.1
   cloud_firestore: ^7.1.0
   firebase_storage: ^14.0.1
-  cloud_functions: ^7.0.1
+  cloud_functions: ^7.1.0
   firebase_messaging: ^17.0.1
   flutter_local_notifications: ^17.2.3
   hive_flutter: ^1.1.0
