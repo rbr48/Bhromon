@@ -167,8 +167,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final Map<String, String> _e2eeTexts = {};
   final Set<String> _e2eeUnreadable = {};
 
+  /// Read once in initState. The chat's teardown in dispose must not look up the
+  /// cubit through the context, because the context is already gone by then.
+  late final AuthCubit _authCubit;
+
   void _updatePresence() {
-    final authState = context.read<AuthCubit>().state;
+    final authState = _authCubit.state;
     final currentUid = authState is Authenticated ? authState.profile.uid : '';
     if (currentUid.isEmpty) return;
     FirebaseFirestore.instance.collection('chats').doc(widget.chatId).set({
@@ -329,6 +333,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _authCubit = context.read<AuthCubit>();
     WidgetsBinding.instance.addObserver(this);
     _updatePresence();
     _presenceTimer =
@@ -794,7 +799,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _streamRetryTimer?.cancel();
     _connectivitySub?.cancel();
     _chatDocSub?.cancel();
-    final authState = context.read<AuthCubit>().state;
+    final authState = _authCubit.state;
     if (authState is Authenticated) {
       _updateTypingStatus(authState.profile.uid, false);
     }
